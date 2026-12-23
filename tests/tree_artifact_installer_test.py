@@ -33,9 +33,7 @@ class TreeArtifactInstallerTest(unittest.TestCase):
 
                     files = {"README.md", "nested/file with spaces.txt", "${LITERAL}.txt"}
                     directories = {"nested"}
-                    expected = files | directories | {
-                        "component", "Uninstall.exe", ".rules_nsis", ".rules_nsis/setup.exe",
-                    }
+                    expected = files | directories | {"component", "Uninstall.exe"}
                     expected |= {"component/" + path for path in files | directories}
                     self.assertEqual(
                         {path.relative_to(installed).as_posix()
