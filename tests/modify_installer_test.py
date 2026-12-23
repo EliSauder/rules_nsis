@@ -28,6 +28,15 @@ class ModifyInstallerTest(unittest.TestCase):
                 return subprocess.run(command, capture_output=True, text=True, timeout=120)
 
             try:
+                setup.parent.mkdir(parents=True)
+                setup.write_text("existing user data", encoding="utf-8")
+                result = run(INSTALLER, directory=root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(setup.read_text(encoding="utf-8"), "existing user data")
+                self.assertFalse((root / "first" / "README.md").exists())
+                setup.unlink()
+                setup.parent.rmdir()
+
                 result = run(INSTALLER, "/O:install_settings.port=9000", directory=root)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue((root / "first" / "README.md").is_file())
@@ -50,7 +59,19 @@ class ModifyInstallerTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse((root / "first" / "README.md").exists())
                 self.assertTrue((root / "second" / "README.md").is_file())
-                self.assertFalse(shortcut.exists())
+                registry_details = []
+                for registry_view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+                    for child in ("Components", "Shortcuts\\modify_second", "Options"):
+                        try:
+                            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                                f"Software\\Modify Test\\{child}\\{test_id}",
+                                                0, winreg.KEY_READ | registry_view) as key:
+                                values = [winreg.EnumValue(key, i)
+                                          for i in range(winreg.QueryInfoKey(key)[1])]
+                                registry_details.append((registry_view, child, values))
+                        except FileNotFoundError:
+                            pass
+                self.assertFalse(shortcut.exists(), f"{result.stdout}\n{registry_details}")
 
                 base = r"Software\Modify Test"
                 for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
