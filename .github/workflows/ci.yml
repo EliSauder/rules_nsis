@@ -6,6 +6,7 @@ on:
 
 jobs:
   build-and-test:
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +37,7 @@ jobs:
         run: bazel test //... --verbose_failures --sandbox_debug --test_output=errors --test_summary=detailed  --flaky_test_attempts=5
   test-with-cache:
     needs: build-and-test
+    timeout-minutes: 60
     strategy:
       matrix:
         bazel_version: ["8.x", "9.x"]
@@ -57,6 +59,7 @@ jobs:
         run: bazel test //... --verbose_failures --sandbox_debug --test_output=errors --test_summary=detailed --cache_test_results=no --flaky_test_attempts=5
   test-usage:
     needs: build-and-test
+    timeout-minutes: 60
     strategy:
       matrix:
         bazel_version: ["8.x", "9.x"]
