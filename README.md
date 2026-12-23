@@ -267,7 +267,6 @@ with code `2` (silent mode) or show a message box (interactive mode).
 |---|---|
 | `/COMPONENTS=<list>` | Comma separated component names or group names. Absolute (`a,b`: exactly these, plus required ones) or relative (`+a,-b`: change the defaults). Dependencies are selected with their dependents; deselecting a required component or one that a selected component needs is an error. Mixing the two forms is an error. |
 | `/INSTTYPE=<name>` | Start from an install type. Combine only with a relative `/COMPONENTS`. |
-| `/MODIFY` | Modify an existing installation using its saved `.rules_nsis\setup.exe`. Relative component changes start from the installed selection. |
 | `/OPTIONS=<ini>` | Read options from an INI file: one `[<page>]` section per page with `key=value` lines, and an optional `[setup]` section with `components=` and `insttype=` (the `/COMPONENTS` and `/INSTTYPE` equivalents). Unknown sections or keys are errors. |
 | `/O:<page>.<key>=<value>` | Set one option. May be repeated; the last occurrence wins. |
 | `/HELP[=<topic>]`, `/?` | Print the help and exit with `0`. Topic: `usage`, `options`, `components`, `insttypes` or `all` (default). |
@@ -286,14 +285,6 @@ state, so `/HELP /COMPONENTS=+docs` shows what that selection would install.
 Setup.exe /S /COMPONENTS=+docs,-samples /O:install_settings.port=9090 /OPTIONS=answers.ini
 Setup.exe /HELP=options /FORMAT=ini /HELP-OUT=answers.ini
 ```
-
-Installed programs expose a Modify action in Windows. It opens the saved setup
-with the current component selection and persisted options; options that are
-not persisted (including secrets) use their defaults. Deselecting a component
-runs its uninstall hooks and removes its files before selected components are
-installed. Installations made before component state was recorded must be
-reinstalled before they can be modified. Modify does not change the install
-directory or the existing upgrade behavior.
 
 `nsis_installer` also has an `options_doc` output group with JSON and Markdown
 files (`<name>_options_doc.json` and `.md`) listing options, components and

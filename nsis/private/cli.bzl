@@ -12,7 +12,6 @@ _GROUPS = "ComponentGroups"
 
 _USAGE = [
     ("/S", "Install silently."),
-    ("/MODIFY", "Modify an existing installation using its saved setup executable."),
     ("/D=<dir>", "Install into <dir>. Must be the last argument and unquoted."),
     ("/NCRC", "Skip the integrity check."),
     ("/O:<page>.<key>=<value>", "Set an option. May be repeated; the last one wins."),

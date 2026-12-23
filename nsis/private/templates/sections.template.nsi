@@ -10,9 +10,6 @@ Var SectionSelected_{{.Name}}
 {{- range .Components }}
 {{template "sectionSelChangeVar" .}}
 {{- end}}
-{{- range .ComponentGroups }}
-{{template "sectionGroupSelChangeVar" .}}
-{{- end}}
 {{end}}
 
 {{define "sectionVarInit"}}
@@ -32,33 +29,6 @@ Var SectionSelected_{{.Name}}
 {{- range .Components }}
 {{template "sectionVarInit" .}}
 {{- end}}
-{{- range .ComponentGroups }}
-{{template "sectionGroupVarInit" .}}
-{{- end}}
-{{end}}
-
-{{define "sectionGroupDeleteDeselected"}}
-{{- range .Components }}
-{{ template "sectionDeleteDeselected" . }}
-{{- end }}
-{{- range .ComponentGroups }}
-{{ template "sectionGroupDeleteDeselected" . }}
-{{- end }}
-{{end}}
-
-{{define "sectionDeleteDeselected"}}
-!insertmacro un.GetRegistrySubKey "$product_key\Components" "{{.Name}}" $0
-${If} $0 == "1"
-    ReadINIStr $0 "$__modify_state" "components" "{{.Name}}"
-    ${If} $0 == "0"
-        {{ template "sectionDelete" . }}
-    {{- if .HasShortcuts }}
-    ${Else}
-        Push "{{.Name}}"
-        Call un.__Shortcuts_Remove
-    {{- end }}
-    ${EndIf}
-${EndIf}
 {{end}}
 
 {{define "sectionGroupDelete"}}
