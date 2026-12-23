@@ -1352,8 +1352,8 @@ Function .onInit
     Push $0
     ${If} ${Cli_HasArg} "/MODIFY"
         StrCpy $__modify 1
-        ${GetProductRegistry} "ComponentStateVersion" $0
-        ${If} $0 != "1"
+        ${GetProductRegistry} "ModifyInstallerPath" $0
+        ${If} $0 != "$INSTDIR\.rules_nsis\setup.exe"
             ${Cli_Fail} "This installation cannot be modified because its component state is unavailable. Reinstall it first."
         ${EndIf}
         ${GetProductRegistry} "${ProdInstallDir}" $0
@@ -1402,8 +1402,8 @@ Function .onInit
 
     ${If} $__modify != "1"
         ${If} ${FileExists} "$INSTDIR\.rules_nsis\setup.exe"
-            ${GetProductRegistry} "ModifyInstallerPath" $0
-            ${If} $0 != "$INSTDIR\.rules_nsis\setup.exe"
+            ${GetProductRegistry} "ComponentStateVersion" $0
+            ${If} $0 != "1"
                 ${Cli_Fail} "Cannot save setup: $INSTDIR\.rules_nsis\setup.exe already exists."
             ${EndIf}
         ${EndIf}
