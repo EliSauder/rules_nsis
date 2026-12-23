@@ -504,8 +504,8 @@ def generate(spec, source, include_dirs=(), defines=None, on_init=(), plugin_lin
     if context == "uninstaller":
         lines += [
             "Section",
-            "${GetParameters} $_harness_args",
             "ClearErrors",
+            "${GetParameters} $_harness_args",
             '${GetOptions} $_harness_args "/harness_uninstaller=" $_harness_uninstaller',
             "IfErrors 0 +3",
             "SetErrorLevel 64",

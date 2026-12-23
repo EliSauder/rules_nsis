@@ -28,7 +28,12 @@ class UninstallerPayloadProbeTest(unittest.TestCase):
             self.assertTrue(uninstaller.is_file())
 
             command = (
-                subprocess.list2cmdline([str(uninstaller), "/S", f"/PROBE_DIR={destination}"])
+                subprocess.list2cmdline([
+                    str(uninstaller),
+                    "/S",
+                    f"/PROBE_DIR={destination}",
+                    f"/output={output}",
+                ])
                 + f" _?={temp}"
             )
             result = subprocess.run(
