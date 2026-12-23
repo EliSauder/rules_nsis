@@ -89,6 +89,7 @@ FunctionEnd
 Function ${PREFIX}Shortcut_RemoveIfOwned
     Pop $1
     Pop $0
+    Push $6
 
     ClearErrors
     ${IfNot} ${FileExists} $0
@@ -109,6 +110,18 @@ Function ${PREFIX}Shortcut_RemoveIfOwned
         Goto done
     ${EndIf}
 
+    ; Shell links can return long paths even when $INSTDIR uses 8.3 names.
+    System::Call 'kernel32::GetLongPathNameW(w r1, w .r6, i ${NSIS_MAX_STRLEN}) i.r3'
+    ${If} $3 > 0
+    ${AndIf} $3 < ${NSIS_MAX_STRLEN}
+        StrCpy $1 $6
+    ${EndIf}
+    System::Call 'kernel32::GetLongPathNameW(w r2, w .r6, i ${NSIS_MAX_STRLEN}) i.r3'
+    ${If} $3 > 0
+    ${AndIf} $3 < ${NSIS_MAX_STRLEN}
+        StrCpy $2 $6
+    ${EndIf}
+
     StrLen $3 $1
     StrCpy $4 $2 $3
     StrCpy $5 $2 1 $3
@@ -126,6 +139,7 @@ Function ${PREFIX}Shortcut_RemoveIfOwned
         SetErrors
     ${EndIf}
 done:
+    Pop $6
 FunctionEnd
 !macroend
 

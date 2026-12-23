@@ -388,6 +388,7 @@ Section "-Core Installation"
             SetErrorLevel 1
             Abort "Could not save the installer for modification."
         ${EndIf}
+        ${UpdateProductRegistry} "ModifyInstallerPath" "$INSTDIR\.rules_nsis\setup.exe"
         ${UpdateProductRegistry} "ComponentStateVersion" "1"
     ${EndIf}
 
@@ -1351,8 +1352,8 @@ Function .onInit
     Push $0
     ${If} ${Cli_HasArg} "/MODIFY"
         StrCpy $__modify 1
-        ${GetProductRegistry} "ComponentStateVersion" $0
-        ${If} $0 != "1"
+        ${GetProductRegistry} "ModifyInstallerPath" $0
+        ${If} $0 != "$INSTDIR\.rules_nsis\setup.exe"
             ${Cli_Fail} "This installation cannot be modified because its component state is unavailable. Reinstall it first."
         ${EndIf}
         ${GetProductRegistry} "${ProdInstallDir}" $0
@@ -1582,8 +1583,8 @@ Section "Uninstall"
   ${Else}
   !insertmacro RemoveComponents
 
-  ${un.GetProductRegistry} "ComponentStateVersion" $0
-  ${If} $0 == "1"
+  ${un.GetProductRegistry} "ModifyInstallerPath" $0
+  ${If} $0 == "$INSTDIR\.rules_nsis\setup.exe"
       Delete "$INSTDIR\.rules_nsis\setup.exe"
       RMDir "$INSTDIR\.rules_nsis"
   ${EndIf}

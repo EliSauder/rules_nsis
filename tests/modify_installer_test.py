@@ -1,3 +1,4 @@
+import ctypes
 import pathlib
 import shutil
 import subprocess
@@ -18,6 +19,11 @@ class ModifyInstallerTest(unittest.TestCase):
         test_id = str(uuid.uuid4())
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp) / "install"
+            root.mkdir()
+            short = ctypes.create_unicode_buffer(32768)
+            length = ctypes.windll.kernel32.GetShortPathNameW(str(root), short, len(short))
+            if 0 < length < len(short):
+                root = pathlib.Path(short.value)
             setup = root / ".rules_nsis" / "setup.exe"
             common = ["/S", f"/TESTID={test_id}"]
 
@@ -28,7 +34,7 @@ class ModifyInstallerTest(unittest.TestCase):
                 return subprocess.run(command, capture_output=True, text=True, timeout=120)
 
             try:
-                setup.parent.mkdir(parents=True)
+                setup.parent.mkdir()
                 setup.write_text("existing user data", encoding="utf-8")
                 result = run(INSTALLER, directory=root)
                 self.assertNotEqual(result.returncode, 0)
@@ -59,19 +65,7 @@ class ModifyInstallerTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse((root / "first" / "README.md").exists())
                 self.assertTrue((root / "second" / "README.md").is_file())
-                registry_details = []
-                for registry_view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
-                    for child in ("Components", "Shortcuts\\modify_second", "Options"):
-                        try:
-                            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                                                f"Software\\Modify Test\\{child}\\{test_id}",
-                                                0, winreg.KEY_READ | registry_view) as key:
-                                values = [winreg.EnumValue(key, i)
-                                          for i in range(winreg.QueryInfoKey(key)[1])]
-                                registry_details.append((registry_view, child, values))
-                        except FileNotFoundError:
-                            pass
-                self.assertFalse(shortcut.exists(), f"{result.stdout}\n{registry_details}")
+                self.assertFalse(shortcut.exists(), result.stdout)
 
                 base = r"Software\Modify Test"
                 for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
@@ -117,6 +111,7 @@ class ModifyInstallerTest(unittest.TestCase):
                     result = subprocess.run(command + f" _?={root}", capture_output=True,
                                             text=True, timeout=120)
                     self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertFalse(setup.exists())
 
 
 if __name__ == "__main__":
