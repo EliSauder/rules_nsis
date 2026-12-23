@@ -1,0 +1,39 @@
+name: Retry unavailable macOS runners
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/scripts/retry_macos_runner_jobs*
+      - .github/workflows/retry-macos-runners.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retry-macos-runners
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 -m unittest discover -s .github/scripts -p '*_test.py' -v
+
+  retry:
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Retry a macOS job if capacity is available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/retry_macos_runner_jobs.py
