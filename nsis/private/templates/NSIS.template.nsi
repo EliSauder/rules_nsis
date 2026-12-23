@@ -110,6 +110,8 @@ SetCompressorDictSize {{ (ds "in").CompressorDictSize }}
 
 ; $INSTDIR when .onInit starts, if it is still the InstallDir default (no /D=).
 Var __instdir_default
+Var __modify
+Var __modify_state
 
 {{- if (ds "in").HasOptions }}
 {{ template "optVars" }}
@@ -199,6 +201,7 @@ InstType "{{.}}"
 {{- end }}
 {{ template "optionPagesAt" "after_license" }}
 
+!define MUI_PAGE_CUSTOMFUNCTION_PRE __Modify_SkipDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 {{ template "optionPagesAt" "after_directory" }}
 
@@ -304,6 +307,10 @@ InstType "{{.}}"
 ; Define component install sections
 ; ----------------------------------------------------
 
+Section "-Prepare modification"
+    Call __Modify_Prepare
+SectionEnd
+
 {{- range (ds "in").Components }}
 {{template "section" .}}
 {{- end}}
@@ -311,6 +318,35 @@ InstType "{{.}}"
 {{- range (ds "in").ComponentGroups }}
 {{template "sectionGroup" .}}
 {{- end }}
+
+Function __Modify_Prepare
+    ${If} $__modify == "1"
+        InitPluginsDir
+        StrCpy $__modify_state "$PLUGINSDIR\components.ini"
+        WriteINIStr "$__modify_state" "setup" "version" "1"
+        {{- range (ds "in").Cli.Components }}
+        SectionGetFlags {{printf "${%v}" .Name}} $0
+        IntOp $0 $0 & ${SF_SELECTED}
+        WriteINIStr "$__modify_state" "components" "{{.Name}}" "$0"
+        {{- end }}
+        {{- if (ds "in").TestableInstaller }}
+        ${IfTest}
+            !insertmacro GetTestId $0
+            nsExec::ExecToStack `"$INSTDIR\${UNINSTALLER_NAME}" /S /TESTID=$0 /MODIFYSTATE="$__modify_state" _?=$INSTDIR`
+        ${Else}
+            nsExec::ExecToStack `"$INSTDIR\${UNINSTALLER_NAME}" /S /MODIFYSTATE="$__modify_state" _?=$INSTDIR`
+        ${EndIf}
+        {{- else }}
+        nsExec::ExecToStack `"$INSTDIR\${UNINSTALLER_NAME}" /S /MODIFYSTATE="$__modify_state" _?=$INSTDIR`
+        {{- end }}
+        Pop $0
+        Pop $1
+        ${If} $0 != "0"
+            SetErrorLevel 1
+            Abort "Could not remove deselected components."
+        ${EndIf}
+    ${EndIf}
+FunctionEnd
 
 ; ----------------------------------------------------
 ; Define uninstall macro
@@ -334,11 +370,26 @@ Section "-Core Installation"
     ${UpdateProductRegistry} "${ProdInstallDir}" "$INSTDIR"
     ${UpdateProductRegistry} "${ProdVersion}" "${PRODUCT_VERSION}"
 
+    {{- range (ds "in").Cli.Components }}
+    SectionGetFlags {{printf "${%v}" .Name}} $0
+    IntOp $0 $0 & ${SF_SELECTED}
+    !insertmacro SetRegistrySubKeyStr "$product_key\Components" "{{.Name}}" "$0"
+    {{- end }}
+    ${UpdateProductRegistry} "ComponentStateVersion" "1"
+
     {{- if (ds "in").HasOptions }}
     ${Option_Persist}
     {{- end }}
 
     WriteUninstaller "$INSTDIR\${UNINSTALLER_NAME}"
+    CreateDirectory "$INSTDIR\.rules_nsis"
+    ${If} $EXEPATH != "$INSTDIR\.rules_nsis\setup.exe"
+        System::Call 'kernel32::CopyFileW(w "$EXEPATH", w "$INSTDIR\.rules_nsis\setup.exe", i 0) i .r0'
+        ${If} $0 == 0
+            SetErrorLevel 1
+            Abort "Could not save the installer for modification."
+        ${EndIf}
+    ${EndIf}
 
     Push $0
     !insertmacro NormalizeGuid "${PRODUCT_ID}" $0
@@ -350,7 +401,8 @@ Section "-Core Installation"
     !insertmacro UpdateUninstallRegistry "${UnUninstallString}" "$INSTDIR\${UNINSTALLER_NAME}"
     !insertmacro UpdateUninstallRegistry "${UnQuietUninstallString}" "$INSTDIR\${UNINSTALLER_NAME} /S"
     !insertmacro UpdateUninstallRegistry "${UnNoRepair}" "1"
-    !insertmacro UpdateUninstallRegistry "${UnNoModify}" "1"
+    !insertmacro UpdateUninstallRegistry "${UnModifyPath}" '$\"$INSTDIR\.rules_nsis\setup.exe$\" /MODIFY'
+    !insertmacro UpdateUninstallRegistryDWORD "${UnNoModify}" 0
     !insertmacro UpdateUninstallRegistry "${UnNoRemove}" "0"
     !insertmacro UpdateUninstallRegistry "${UnProductID}" "$0"
     !insertmacro UpdateUninstallRegistry "${UnComments}" "${PRODUCT_DESCRIPTION}"
@@ -1297,6 +1349,29 @@ Function .onInit
     !insertmacro SetProductCode "${PRODUCT_ID}"
 
     Push $0
+    ${If} ${Cli_HasArg} "/MODIFY"
+        StrCpy $__modify 1
+        ${GetProductRegistry} "ComponentStateVersion" $0
+        ${If} $0 != "1"
+            ${Cli_Fail} "This installation cannot be modified because its component state is unavailable. Reinstall it first."
+        ${EndIf}
+        ${GetProductRegistry} "${ProdInstallDir}" $0
+        ${If} $0 == ""
+        ${OrIf} $INSTDIR != $0
+        ${OrIf} $EXEPATH != "$0\.rules_nsis\setup.exe"
+            ${Cli_Fail} "Run the saved installer from the existing installation to modify it."
+        ${EndIf}
+        {{- range (ds "in").Cli.Components }}
+        !insertmacro GetRegistrySubKey "$product_key\Components" "{{.Name}}" $0
+        ${If} $0 == "1"
+            !insertmacro SelectSection {{printf "${%v}" .Name}}
+        ${ElseIf} $0 == "0"
+            !insertmacro UnselectSection {{printf "${%v}" .Name}}
+        ${Else}
+            ${Cli_Fail} "The saved component state is incomplete. Reinstall before modifying."
+        ${EndIf}
+        {{- end }}
+    ${EndIf}
     {{- range (ds "in").Components }}
     {{- template "sectionVarInit" .}}
     {{- end}}
@@ -1305,6 +1380,17 @@ Function .onInit
     {{- template "sectionGroupVarInit" .}}
     {{- end}}
 
+    ${If} $__modify == "1"
+        {{- range (ds "in").Cli.Components }}
+        {{- if .AllDeps }}
+        ${If} $SectionSelected_{{.Name}} == 1
+            {{- range .AllDeps }}
+            IntOp $SelectRefCnt_{{.}} $SelectRefCnt_{{.}} + 1
+            {{- end }}
+        ${EndIf}
+        {{- end }}
+        {{- end }}
+    ${EndIf}
     {{- /* Invalid arguments must fail before the existing install is removed. */}}
     Call __Components_ApplyCli
 
@@ -1313,10 +1399,12 @@ Function .onInit
     Call __Options_ApplyCli
     {{- end }}
 
-    !insertmacro UninstallExisting "${PRODUCT_ID}" $0
-    ${If} $0 <> 0
-        MessageBox MB_YESNO|MB_ICONSTOP "Failed to uninstall previous, continue anyway?" /SD IDYES IDYES +2
-        Abort
+    ${If} $__modify != "1"
+        !insertmacro UninstallExisting "${PRODUCT_ID}" $0
+        ${If} $0 <> 0
+            MessageBox MB_YESNO|MB_ICONSTOP "Failed to uninstall previous, continue anyway?" /SD IDYES IDYES +2
+            Abort
+        ${EndIf}
     ${EndIf}
     Pop $0
 
@@ -1325,10 +1413,24 @@ Function .onInit
     {{ end }}
 FunctionEnd
 
+Function __Modify_SkipDirectory
+    ${If} $__modify == "1"
+        Abort
+    ${EndIf}
+FunctionEnd
+
 Function un.onInit
     {{- if (ds "in").TestableInstaller }}
     !insertmacro TestIdInit
     {{- end }}
+    ${If} ${un.Cli_HasArg} "/MODIFYSTATE"
+        ${un.Cli_GetArgValue} "/MODIFYSTATE" $__modify_state
+        ${If} ${Errors}
+        ${OrIfNot} ${FileExists} "$__modify_state"
+            SetErrorLevel 1
+            Abort
+        ${EndIf}
+    ${EndIf}
     !insertmacro un.SetProductKey "${PRODUCT_KEY_PATH}"
     !insertmacro un.SetShellContext
     {{- if (ds "in").HasOptions }}
@@ -1337,7 +1439,9 @@ Function un.onInit
     {{- end }}
 
     {{ if (ds "in").HasPreUninit }}
-    !insertmacro PreUnInit
+    ${If} $__modify_state == ""
+        !insertmacro PreUnInit
+    ${EndIf}
     {{ end }}
     {{- /* Re-apply in case the hook changed the shell context. */}}
     !insertmacro un.SetShellContext
@@ -1363,8 +1467,21 @@ Function un.onInit
 
     StrCpy $INSTDIR "$0"
 
+    ${If} $__modify_state != ""
+        {{- range (ds "in").Cli.Components }}
+        ReadINIStr $0 "$__modify_state" "components" "{{.Name}}"
+        ${If} $0 != "0"
+        ${AndIf} $0 != "1"
+            SetErrorLevel 1
+            Abort
+        ${EndIf}
+        {{- end }}
+    ${EndIf}
+
     {{ if (ds "in").HasPostUninit }}
-    !insertmacro PostUnInit
+    ${If} $__modify_state == ""
+        !insertmacro PostUnInit
+    ${EndIf}
     {{ end }}
 FunctionEnd
 
@@ -1449,9 +1566,18 @@ Section "Uninstall"
   !insertmacro un.SetShellContext
   !insertmacro un.DefineRegView
 
+  ${If} $__modify_state != ""
+    {{- range (ds "in").Components }}
+    {{template "sectionDeleteDeselected" .}}
+    {{- end}}
+    {{- range (ds "in").ComponentGroups }}
+    {{template "sectionGroupDeleteDeselected" .}}
+    {{- end}}
+  ${Else}
   !insertmacro RemoveComponents
 
   !insertmacro un.RemoveRegistryKey "${_UNINSTALLER_BASE_KEY}\$product_code"
+  ${un.RemoveProductRegistry} "Components"
   {{- if (ds "in").HasOptions }}
   ${un.RemoveProductRegistry} "Options"
   {{- end }}
@@ -1460,7 +1586,10 @@ Section "Uninstall"
   ;Remove the uninstaller itself.
   SetFileAttributes "$INSTDIR\${UNINSTALLER_NAME}" NORMAL
   Delete "$INSTDIR\${UNINSTALLER_NAME}"
+  Delete "$INSTDIR\.rules_nsis\setup.exe"
+  RMDir "$INSTDIR\.rules_nsis"
   ; Remove if empty
   RMDir "$INSTDIR"
+  ${EndIf}
 
 SectionEnd

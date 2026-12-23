@@ -1370,6 +1370,41 @@ nsis_installer(
     product_path = "Installer With Cli",
 )
 
+nsis_component(
+    name = "modify_first",
+    srcs = [":nsis_files"],
+    directory = "first",
+    selection_mode = "default",
+)
+
+nsis_component(
+    name = "modify_second",
+    srcs = [":nsis_files"],
+    directory = "second",
+    selection_mode = "optional",
+)
+
+nsis_installer(
+    name = "modify_installer",
+    testable = True,
+    id = "6a0a9d2d-90a0-4bbb-ac3e-d6ac09747424",
+    components = [":modify_first", ":modify_second"],
+    options_pages = [":install_settings"],
+    product = "Modify Test",
+    product_path = "Modify Test",
+    execution_level = "user",
+)
+
+py_test(
+    name = "modify_installer_test",
+    srcs = ["modify_installer_test.py"],
+    args = ["$(rlocationpath :modify_installer)"],
+    data = [":modify_installer"],
+    target_compatible_with = ["@platforms//os:windows"],
+    timeout = "moderate",
+    deps = ["@rules_python//python/runfiles"],
+)
+
 nsis_installer_test(
     name = "installer_with_cli_defaults_test",
     installer = ":installer_with_cli",
