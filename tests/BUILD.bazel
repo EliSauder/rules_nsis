@@ -1377,11 +1377,20 @@ nsis_component(
     selection_mode = "default",
 )
 
+nsis_shortcut(
+    name = "modify_shortcut",
+    target = "//tests/testdata:README.md",
+    display_name = "Modify test",
+    locations = ["path"],
+    location_path = "$INSTDIR\\links",
+)
+
 nsis_component(
     name = "modify_second",
     srcs = [":nsis_files"],
     directory = "second",
     selection_mode = "optional",
+    shortcuts = [":modify_shortcut"],
 )
 
 nsis_installer(

@@ -42,11 +42,15 @@ class ModifyInstallerTest(unittest.TestCase):
                 self.assertFalse((root / "first" / "README.md").exists())
                 self.assertTrue((root / "second" / "README.md").is_file())
                 self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+                shortcut = root / "links" / "Modify test.lnk"
+                self.assertTrue(shortcut.is_file())
 
-                result = run(setup, "/MODIFY", "/O:install_settings.port=9002")
+                result = run(setup, "/MODIFY", "/O:install_settings.port=9002",
+                             "/O:shortcuts.enabled=0")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse((root / "first" / "README.md").exists())
                 self.assertTrue((root / "second" / "README.md").is_file())
+                self.assertFalse(shortcut.exists())
 
                 base = r"Software\Modify Test"
                 for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
