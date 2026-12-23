@@ -341,7 +341,6 @@ Function __Modify_Prepare
         {{- end }}
         Pop $0
         Pop $1
-        !insertmacro LogDebug "Modification removal output: $1"
         ${If} $0 != "0"
             SetErrorLevel 1
             Abort "Could not remove deselected components."
@@ -376,6 +375,8 @@ Section "-Core Installation"
     IntOp $0 $0 & ${SF_SELECTED}
     !insertmacro SetRegistrySubKeyStr "$product_key\Components" "{{.Name}}" "$0"
     {{- end }}
+    ${UpdateProductRegistry} "ComponentStateVersion" "1"
+
     {{- if (ds "in").HasOptions }}
     ${Option_Persist}
     {{- end }}
@@ -383,12 +384,11 @@ Section "-Core Installation"
     WriteUninstaller "$INSTDIR\${UNINSTALLER_NAME}"
     CreateDirectory "$INSTDIR\.rules_nsis"
     ${If} $EXEPATH != "$INSTDIR\.rules_nsis\setup.exe"
-        System::Call 'kernel32::CopyFileW(w "$EXEPATH", w "$INSTDIR\.rules_nsis\setup.exe", i 1) i .r0'
+        System::Call 'kernel32::CopyFileW(w "$EXEPATH", w "$INSTDIR\.rules_nsis\setup.exe", i 0) i .r0'
         ${If} $0 == 0
             SetErrorLevel 1
             Abort "Could not save the installer for modification."
         ${EndIf}
-        ${UpdateProductRegistry} "ComponentStateVersion" "1"
     ${EndIf}
 
     Push $0
@@ -1400,12 +1400,6 @@ Function .onInit
     {{- end }}
 
     ${If} $__modify != "1"
-        ${If} ${FileExists} "$INSTDIR\.rules_nsis\setup.exe"
-            ${GetProductRegistry} "ComponentStateVersion" $0
-            ${If} $0 != "1"
-                ${Cli_Fail} "Cannot save setup: $INSTDIR\.rules_nsis\setup.exe already exists."
-            ${EndIf}
-        ${EndIf}
         !insertmacro UninstallExisting "${PRODUCT_ID}" $0
         ${If} $0 <> 0
             MessageBox MB_YESNO|MB_ICONSTOP "Failed to uninstall previous, continue anyway?" /SD IDYES IDYES +2
@@ -1582,11 +1576,6 @@ Section "Uninstall"
   ${Else}
   !insertmacro RemoveComponents
 
-  ${un.GetProductRegistry} "ComponentStateVersion" $0
-  ${If} $0 == "1"
-      Delete "$INSTDIR\.rules_nsis\setup.exe"
-      RMDir "$INSTDIR\.rules_nsis"
-  ${EndIf}
   !insertmacro un.RemoveRegistryKey "${_UNINSTALLER_BASE_KEY}\$product_code"
   ${un.RemoveProductRegistry} "Components"
   {{- if (ds "in").HasOptions }}
@@ -1597,6 +1586,8 @@ Section "Uninstall"
   ;Remove the uninstaller itself.
   SetFileAttributes "$INSTDIR\${UNINSTALLER_NAME}" NORMAL
   Delete "$INSTDIR\${UNINSTALLER_NAME}"
+  Delete "$INSTDIR\.rules_nsis\setup.exe"
+  RMDir "$INSTDIR\.rules_nsis"
   ; Remove if empty
   RMDir "$INSTDIR"
   ${EndIf}

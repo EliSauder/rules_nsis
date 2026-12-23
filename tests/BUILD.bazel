@@ -1402,7 +1402,6 @@ nsis_installer(
     product = "Modify Test",
     product_path = "Modify Test",
     execution_level = "user",
-    log_level = "debug",
 )
 
 py_test(
