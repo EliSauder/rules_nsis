@@ -550,8 +550,10 @@ FunctionEnd
 !insertmacro _OptionToday ""
 !insertmacro _OptionToday "un."
 
+!macro _OptionUiFunctions PREFIX
+
 ; Stack: control, YYYY-MM-DD (top). Sets the date of a date picker.
-Function Option_UiSetDate
+Function ${PREFIX}Option_UiSetDate
     Exch $1 ; date
     Exch
     Exch $0 ; control
@@ -577,7 +579,7 @@ FunctionEnd
 
 ; Stack: control, min, max (top); either bound may be empty. Sets the range of
 ; a date picker.
-Function Option_UiSetDateRange
+Function ${PREFIX}Option_UiSetDateRange
     Exch $2 ; max
     Exch
     Exch $1 ; min
@@ -629,7 +631,7 @@ Function Option_UiSetDateRange
 FunctionEnd
 
 ; Stack: control. Pushes the date of a date picker as YYYY-MM-DD.
-Function Option_UiGetDate
+Function ${PREFIX}Option_UiGetDate
     Exch $0 ; control
     Push $1
     Push $2
@@ -650,7 +652,7 @@ Function Option_UiGetDate
 FunctionEnd
 
 ; Stack: control, dotted quad (top; empty clears). Sets an IP address control.
-Function Option_UiSetIp
+Function ${PREFIX}Option_UiSetIp
     Exch $1 ; address
     Exch
     Exch $0 ; control
@@ -673,7 +675,7 @@ FunctionEnd
 
 ; Stack: control. Pushes the dotted quad of an IP address control: empty when
 ; all fields are blank, "incomplete" when only some are filled.
-Function Option_UiGetIp
+Function ${PREFIX}Option_UiGetIp
     Exch $0 ; control
     Push $1
     Push $2
@@ -703,9 +705,13 @@ Function Option_UiGetIp
     Pop $1
     Exch $0
 FunctionEnd
+!macroend
+!insertmacro _OptionUiFunctions ""
+!insertmacro _OptionUiFunctions "un."
 
 ; Stack: option kind, value, name (top). A list's value is its array name.
-Function Option_WriteReg
+!macro _Option_WriteReg PREFIX
+Function ${PREFIX}Option_WriteReg
     Exch $0 ; name
     Exch
     Exch $1 ; value
@@ -719,7 +725,7 @@ Function Option_WriteReg
     Push $8
     Push $9
 
-    !insertmacro GetProductKey $2
+    !insertmacro ${PREFIX}GetProductKey $2
     StrCpy $2 "$2\Options"
     StrCmp $4 "list" list
     StrCmp $4 "bool" boolean
@@ -732,15 +738,15 @@ Function Option_WriteReg
     StrCmp $4 "uint32" integer
     StrCmp $4 "uint64" integer64
     StrCmp $4 "int64" integer64
-        !insertmacro SetRegistrySubKeyStr "$2" "$0" "$1"
+        !insertmacro ${PREFIX}SetRegistrySubKeyStr "$2" "$0" "$1"
         IfErrors failed
         Goto done
     list:
-        !insertmacro SetRegistrySubKeyMultiStr "$2" "$0" "$1"
+        !insertmacro ${PREFIX}SetRegistrySubKeyMultiStr "$2" "$0" "$1"
         IfErrors failed
         Goto done
     integer:
-        !insertmacro SetRegistrySubKeyDWORD "$2" "$0" "$1"
+        !insertmacro ${PREFIX}SetRegistrySubKeyDWORD "$2" "$0" "$1"
         IfErrors failed
         Goto done
     boolean:
@@ -754,10 +760,10 @@ Function Option_WriteReg
         System::Call '*(l r1) p .r3'
     write:
         StrCmp $3 0 failed
-        !insertmacro SetShellContext
+        !insertmacro ${PREFIX}SetShellContext
         !insertmacro _ApplyRegTestId $2 $7
-        !insertmacro GetRegView $7
-        !insertmacro _RegMultiSzAccess "" $7 2 $8 $9
+        !insertmacro ${PREFIX}GetRegView $7
+        !insertmacro _RegMultiSzAccess "${PREFIX}" $7 2 $8 $9
         System::Call 'advapi32::RegCreateKeyExW(i r8, w r2, i 0, p 0, i 0, i r9, p 0, *p .r7, p 0) i .r8'
         StrCmp $8 0 0 freefailed
         System::Call 'advapi32::RegSetValueExW(p r7, w r0, i 0, i r5, p r3, i r6) i .r8'
@@ -784,6 +790,9 @@ Function Option_WriteReg
     Pop $0
     Pop $1
 FunctionEnd
+!macroend
+!insertmacro _Option_WriteReg ""
+!insertmacro _Option_WriteReg "un."
 
 ; Writes one persistable option using its backing kind. Passwords must not be
 ; passed here; their exclusion is enforced by the generated persistence list.
@@ -797,6 +806,18 @@ FunctionEnd
 
 !macro _Option_PersistOne PAGE KEY KIND
     ${Option_PersistOne} ${PAGE} ${KEY} ${KIND}
+!macroend
+
+!macro un.Option_PersistOne PAGE KEY KIND
+    Push "${KIND}"
+    Push `$__opt_${PAGE}_${KEY}`
+    Push "${PAGE}.${KEY}"
+    Call un.Option_WriteReg
+!macroend
+!define un.Option_PersistOne `!insertmacro un.Option_PersistOne`
+
+!macro _un.Option_PersistOne PAGE KEY KIND
+    ${un.Option_PersistOne} ${PAGE} ${KEY} ${KIND}
 !macroend
 
 !macro _Option_LoadOne PAGE KEY KIND
@@ -820,6 +841,11 @@ FunctionEnd
     !insertmacro __Options_ForEachPersisted _Option_PersistOne
 !macroend
 !define Option_Persist `!insertmacro Option_Persist`
+
+!macro un.Option_Persist
+    !insertmacro __Options_ForEachPersisted _un.Option_PersistOne
+!macroend
+!define un.Option_Persist `!insertmacro un.Option_Persist`
 
 ; Replaces the options' values with the stored ones; options without a stored
 ; value keep their current (default) value.

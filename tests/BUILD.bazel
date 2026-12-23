@@ -974,11 +974,18 @@ nsis_component(
     pre_uninstall = "//tests/testdata:options_pre_uninstall.nsh",
 )
 
+nsis_component(
+    name = "modify_extra",
+    srcs = [":nsis_files"],
+    directory = "optional",
+    selection_mode = "optional",
+)
+
 nsis_installer(
     name = "installer_with_options",
     testable = True,
     id = "9e1c4b52-7d3a-4f08-b6a1-2c5d8e0f3a77",
-    components = [":options_component"],
+    components = [":options_component", ":modify_extra"],
     options_pages = [":install_settings", ":advanced_settings"],
     product = "Installer With Options",
     product_path = "Installer With Options",
@@ -988,6 +995,9 @@ nsis_installer_test(
     name = "installer_with_options_test",
     installer = ":installer_with_options",
     must_have_files = ["README.md"],
+    unselected_components = ["modify_extra"],
+    modify_components = ["options_component", "modify_extra"],
+    modify_expected_files = ["optional\\README.md"],
     expected_options = {
         "install_settings.enable_extras": ["1"],
         "install_settings.extras_name": ["extra"],

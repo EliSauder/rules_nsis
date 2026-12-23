@@ -74,7 +74,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
         ${NSD_Check} {{$h}}
     ${EndIf}
     {{- if .HasDependents }}
-    ${NSD_OnClick} {{$h}} __Page_{{.Page}}_OnToggle
+    ${NSD_OnClick} {{$h}} ${__Page_{{.Page}}_OnToggle}
     {{- end }}
 {{- else if eq .Control "number" }}
     {{- if .AllowNegative }}
@@ -130,7 +130,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
     ${NSD_CreateRichEdit} {{.X}} {{.ControlY}}u {{.Width}} {{.ControlHeight}}u ""
     Pop {{$h}}
     Push "${{ .Var }}"
-    Call Option_Unescape
+    Call ${Option_Unescape}
     Pop $0
     ${NSD_SetText} {{$h}} "$0"
 {{- else if or (eq .Control "file_request") (eq .Control "dir_request") }}
@@ -138,7 +138,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
     Pop {{$h}}
     ${NSD_CreateButton} {{.BrowseX}} {{.ControlY}}u {{.BrowseWidth}} {{.ControlHeight}}u "Browse..."
     Pop {{$h}}_b
-    ${NSD_OnClick} {{$h}}_b __Page_{{.Page}}_Browse_{{.Key}}
+    ${NSD_OnClick} {{$h}}_b ${__Page_{{.Page}}_Browse_{{.Key}}}
 {{- else if or (eq .Control "listbox") (eq .Control "sorted_listbox") }}
     {{- $cls := "ListBox" }}
     {{- if eq .Control "sorted_listbox" }}{{ $cls = "SortedListBox" }}{{ end }}
@@ -156,7 +156,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
     {{- range .Choices }}
     Push "${{ $o.Var }}"
     Push "{{ template "nsq" . }}"
-    Call Option_ListHas
+    Call ${Option_ListHas}
     Pop $0
     ${If} $0 == 1
         ${NSD_LB_FindStringExact} {{$h}} "{{ template "nsq" . }}" $0
@@ -175,18 +175,18 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
     Push {{$h}}
     Push "{{.Min}}"
     Push "{{.Max}}"
-    Call Option_UiSetDateRange
+    Call ${Option_UiSetDateRange}
     {{- end }}
     Push {{$h}}
     Push "${{ .Var }}"
-    Call Option_UiSetDate
+    Call ${Option_UiSetDate}
 {{- else if eq .Control "ip_address" }}
     ${NSD_InitCommonControl_IPAddress}
     ${NSD_CreateIPAddress} {{.X}} {{.ControlY}}u {{.Width}} {{.ControlHeight}}u ""
     Pop {{$h}}
     Push {{$h}}
     Push "${{ .Var }}"
-    Call Option_UiSetIp
+    Call ${Option_UiSetIp}
 {{- else if eq .Control "net_address" }}
     ${NSD_InitCommonControl_NetAddress}
     ${NSD_CreateNetAddress} {{.X}} {{.ControlY}}u {{.Width}} {{.ControlHeight}}u ""
@@ -208,15 +208,15 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
 {{- else if eq .Control "richedit" }}
     ${NSD_GetText} {{$h}} $__opt_chk_val
     Push $__opt_chk_val
-    Call Option_Escape
+    Call ${Option_Escape}
     Pop $__opt_chk_val
 {{- else if eq .Control "date" }}
     Push {{$h}}
-    Call Option_UiGetDate
+    Call ${Option_UiGetDate}
     Pop $__opt_chk_val
 {{- else if eq .Control "ip_address" }}
     Push {{$h}}
-    Call Option_UiGetIp
+    Call ${Option_UiGetIp}
     Pop $__opt_chk_val
 {{- else if or (eq .Control "listbox") (eq .Control "sorted_listbox") }}
     {{- if .MultiSelect }}
@@ -253,7 +253,11 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
 {{define "optCheckBody"}}
 {{- if eq .Control "checkbox" }}
     ClearErrors
+!ifdef __NSIS_UNINSTALL_OPTIONS
+    ${un.ParseBool} $__opt_chk_val $0
+!else
     ${ParseBool} $__opt_chk_val $0
+!endif
     ${If} ${Errors}
         StrCpy $__opt_chk_err "must be a boolean (1/0, true/false, yes/no, on/off)"
     ${Else}
@@ -261,7 +265,11 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
     ${EndIf}
 {{- else if eq .Control "number" }}
     ClearErrors
+!ifdef __NSIS_UNINSTALL_OPTIONS
+    ${un.ParseInteger} $__opt_chk_val "{{.Type}}" $0
+!else
     ${ParseInteger} $__opt_chk_val "{{.Type}}" $0
+!endif
     ${If} ${Errors}
         StrCpy $__opt_chk_err "must be a whole number"
     ${Else}
@@ -269,7 +277,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
         {{- if .Min }}
         Push $0
         Push "{{.Min}}"
-        Call CompareInteger
+        Call ${CompareInteger}
         Pop $1
         ${If} $1 == -1
             StrCpy $__opt_chk_err "must be at least {{.Min}}"
@@ -278,7 +286,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
         {{- if .Max }}
         Push $0
         Push "{{.Max}}"
-        Call CompareInteger
+        Call ${CompareInteger}
         Pop $1
         ${If} $1 == 1
             StrCpy $__opt_chk_err "must be at most {{.Max}}"
@@ -314,7 +322,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
 {{- else if eq .Control "richedit" }}
     ${If} $__opt_chk_val != ""
         Push $__opt_chk_val
-        Call Option_Unescape
+        Call ${Option_Unescape}
         Pop $0
         ${If} ${Errors}
             StrCpy $__opt_chk_err "must be on one line; use \n for line breaks and \\ for a backslash"
@@ -369,12 +377,20 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
     {{- /* The items are in the array __opt_chk; the valid ones, in the order of the choices, replace them. */}}
     ${Array_Reset} __opt_chk_out
     Push "__opt_chk"
+!ifdef __NSIS_UNINSTALL_OPTIONS
+    Call un.Option_ListCount
+!else
     Call Option_ListCount
+!endif
     Pop $1
     ${If} $1 = 1
         Push "__opt_chk"
         Push 0
+!ifdef __NSIS_UNINSTALL_OPTIONS
+        Call un.Option_ListGet
+!else
         Call Option_ListGet
+!endif
         Pop $0
         ${If} $0 == ""
             ${Array_Clear} __opt_chk
@@ -386,7 +402,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
         {{- range .Choices }}
         Push "__opt_chk"
         Push "{{ template "nsq" . }}"
-        Call Option_ListHas
+        Call ${Option_ListHas}
         Pop $3
         ${If} $3 == 1
             ${Array_Set} __opt_chk_out $2 "{{ template "nsq" . }}"
@@ -398,7 +414,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
         ${Else}
             Push "__opt_chk_out"
             Push "__opt_chk"
-            Call Option_ArrayCopy
+            Call ${Option_ArrayCopy}
         ${EndIf}
     {{- if .Required }}
     ${ElseIf} $__opt_chk_enabled == "1"
@@ -514,7 +530,7 @@ Var __hnd_{{$p.Name}}_grp{{.Index}}
 {{- /* The Browse button callback of file and directory options. */}}
 {{define "optBrowse"}}
 {{- if or (eq .Control "file_request") (eq .Control "dir_request") }}
-Function __Page_{{.Page}}_Browse_{{.Key}}
+Function ${__Page_{{.Page}}_Browse_{{.Key}}}
     Exch $0
     Pop $0
     Push $0
@@ -542,7 +558,7 @@ FunctionEnd
 {{- $page := . }}
 {{- range .Options }}
 {{- template "optBrowse" . }}
-Function __Opt_Check_{{.Page}}_{{.Key}}
+Function ${__Opt_Check_{{.Page}}_{{.Key}}}
     Push $0
     Push $1
     Push $2
@@ -556,7 +572,7 @@ Function __Opt_Check_{{.Page}}_{{.Key}}
 FunctionEnd
 {{- end }}
 
-Function __Page_{{.Name}}_ApplyEnabled
+Function ${__Page_{{.Name}}_ApplyEnabled}
     Push $0
     Push $1
 {{- range .Items }}
@@ -582,16 +598,17 @@ Function __Page_{{.Name}}_ApplyEnabled
     Pop $0
 FunctionEnd
 
-Function __Page_{{.Name}}_OnToggle
+Function ${__Page_{{.Name}}_OnToggle}
     Exch $0
     Pop $0
-    Call __Page_{{.Name}}_ApplyEnabled
+    Call ${__Page_{{.Name}}_ApplyEnabled}
 FunctionEnd
 
-Function __Page_{{.Name}}_Create
+Function ${__Page_{{.Name}}_Create}
     Push $0
     Push $1
 {{- if not .Always }}
+!ifndef __NSIS_UNINSTALL_OPTIONS
 {{- range .OwningComponents }}
     SectionGetFlags {{printf "${%v}" .}} $0
     IntOp $0 $0 & ${SF_SELECTED}
@@ -601,6 +618,7 @@ Function __Page_{{.Name}}_Create
     Pop $0
     Abort
     __show:
+!endif
 {{- end }}
 {{- if .Internal }}
 {{ .PreCreate }}
@@ -628,13 +646,13 @@ Function __Page_{{.Name}}_Create
 {{ template "optCreate" . }}
 {{- end }}
 {{- end }}
-    Call __Page_{{.Name}}_ApplyEnabled
+    Call ${__Page_{{.Name}}_ApplyEnabled}
     Pop $1
     Pop $0
     nsDialogs::Show
 FunctionEnd
 
-Function __Page_{{.Name}}_Leave
+Function ${__Page_{{.Name}}_Leave}
     Push $0
     Push $1
 {{- /* Checkboxes first: they decide which other controls are enabled. */}}
@@ -672,7 +690,11 @@ FunctionEnd
 {{- if .MultiSelect }}
     Push "__opt_chk"
     Push "{{.Var}}"
-    Call Option_ArrayCopy
+!ifdef __NSIS_UNINSTALL_OPTIONS
+    Call ${Option_ArrayCopy}
+!else
+Call Option_ArrayCopy
+!endif
 {{- else }}
     StrCpy ${{.Var}} $__opt_chk_val
 {{- end }}
@@ -871,7 +893,7 @@ FunctionEnd
 {{- end }}
 {{ template "optRead" . }}
     StrCpy $__opt_chk_what "{{ template "nsq" .Label }}"
-    Call __Opt_Check_{{.Page}}_{{.Key}}
+    Call ${__Opt_Check_{{.Page}}_{{.Key}}}
     StrCmp $__opt_chk_err "" +2 0
         Goto __fail
 {{- template "optCommit" . }}

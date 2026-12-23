@@ -209,7 +209,18 @@ InstType "{{.}}"
 {{ template "optionPagesAt" "after_instfiles" }}
 !insertmacro MUI_PAGE_FINISH
 
+!define MUI_UNPAGE_CUSTOMFUNCTION_PRE un.Modify_ConfirmPre
 !insertmacro MUI_UNPAGE_CONFIRM
+!undef MUI_UNPAGE_CUSTOMFUNCTION_PRE
+
+{{- if (ds "in").Components }}
+UninstPage components un.Modify_ComponentsPre
+{{- end }}
+{{- if (ds "in").HasOptions }}
+{{- range (ds "in").OptionsPages }}
+UninstPage custom un.__Page_{{.Name}}_Create un.__Page_{{.Name}}_Leave
+{{- end }}
+{{- end }}
 
 !insertmacro MUI_UNPAGE_INSTFILES
 
@@ -299,6 +310,7 @@ InstType "{{.}}"
 {{template "sectionGroupSelChangeVar" .}}
 {{- end }}
 
+Var __modify_mode
 
 ; ----------------------------------------------------
 ; Define component install sections
@@ -311,6 +323,65 @@ InstType "{{.}}"
 {{- range (ds "in").ComponentGroups }}
 {{template "sectionGroup" .}}
 {{- end }}
+
+{{- range (ds "in").Components }}
+{{template "modifySection" .}}
+{{- end }}
+
+{{- range (ds "in").ComponentGroups }}
+{{template "modifyGroup" .}}
+{{- end }}
+
+{{- if (ds "in").Components }}
+Function __Components_Persist
+    Push $0
+    {{- range (ds "in").Components }}
+    SectionGetFlags {{printf "${%v}" .Name}} $0
+    IntOp $0 $0 & ${SF_SELECTED}
+    !insertmacro UpdateProductRegistry "Components\\{{.Name}}" "$0"
+    {{- end }}
+    {{- range $group := (ds "in").ComponentGroups }}
+    {{- template "componentGroupPersist" $group }}
+    {{- end }}
+    Pop $0
+FunctionEnd
+{{- end }}
+
+{{define "componentGroupPersist"}}
+{{- range .Components }}
+    SectionGetFlags {{printf "${%v}" .Name}} $0
+    IntOp $0 $0 & ${SF_SELECTED}
+    !insertmacro UpdateProductRegistry "Components\\{{.Name}}" "$0"
+{{- end }}
+{{- range .ComponentGroups }}
+{{template "componentGroupPersist" .}}
+{{- end }}
+{{end}}
+
+{{define "componentGroupModifyCliReset"}}
+{{- range .Components }}
+{{- if .Required }}
+    !insertmacro SelectSection ${__modify_{{.Name}}}
+{{- else }}
+    !insertmacro UnselectSection ${__modify_{{.Name}}}
+{{- end }}
+{{- end }}
+{{- range .ComponentGroups }}
+{{template "componentGroupModifyCliReset" .}}
+{{- end }}
+{{end}}
+
+{{define "componentGroupModifyCliMatch"}}
+{{- range .Components }}
+        ${If} $__cmp_tok == "{{.Name}}"
+            !insertmacro SelectSection ${__modify_{{.Name}}}
+            StrCpy $1 1
+        ${EndIf}
+{{- end }}
+{{- range .ComponentGroups }}
+{{template "componentGroupModifyCliMatch" .}}
+{{- end }}
+{{end}}
 
 ; ----------------------------------------------------
 ; Define uninstall macro
@@ -333,6 +404,9 @@ Section "-Core Installation"
 
     ${UpdateProductRegistry} "${ProdInstallDir}" "$INSTDIR"
     ${UpdateProductRegistry} "${ProdVersion}" "${PRODUCT_VERSION}"
+    {{- if (ds "in").Components }}
+    Call __Components_Persist
+    {{- end }}
 
     {{- if (ds "in").HasOptions }}
     ${Option_Persist}
@@ -349,8 +423,9 @@ Section "-Core Installation"
     !insertmacro UpdateUninstallRegistry "${UnPublisher}" "${PUBLISHER}"
     !insertmacro UpdateUninstallRegistry "${UnUninstallString}" "$INSTDIR\${UNINSTALLER_NAME}"
     !insertmacro UpdateUninstallRegistry "${UnQuietUninstallString}" "$INSTDIR\${UNINSTALLER_NAME} /S"
+    !insertmacro UpdateUninstallRegistry "${UnModifyPath}" "$INSTDIR\${UNINSTALLER_NAME} /MODIFY"
     !insertmacro UpdateUninstallRegistry "${UnNoRepair}" "1"
-    !insertmacro UpdateUninstallRegistry "${UnNoModify}" "1"
+    !insertmacro UpdateUninstallRegistry "${UnNoModify}" "0"
     !insertmacro UpdateUninstallRegistry "${UnNoRemove}" "0"
     !insertmacro UpdateUninstallRegistry "${UnProductID}" "$0"
     !insertmacro UpdateUninstallRegistry "${UnComments}" "${PRODUCT_DESCRIPTION}"
@@ -387,14 +462,93 @@ Section "-Core Installation"
     Pop $R0
 SectionEnd
 
+{{define "optionUninstallAliases"}}
+!define Option_Unescape un.Option_Unescape
+!define Option_Escape un.Option_Escape
+!define Option_ListHas un.Option_ListHas
+!define Option_ArrayCopy un.Option_ArrayCopy
+!define Option_UiSetDate un.Option_UiSetDate
+!define Option_UiSetDateRange un.Option_UiSetDateRange
+!define Option_UiGetDate un.Option_UiGetDate
+!define Option_UiSetIp un.Option_UiSetIp
+!define Option_UiGetIp un.Option_UiGetIp
+!define CompareInteger un.CompareInteger
+{{- range (ds "in").OptionsPages }}
+!define __Page_{{.Name}}_ApplyEnabled un.__Page_{{.Name}}_ApplyEnabled
+!define __Page_{{.Name}}_OnToggle un.__Page_{{.Name}}_OnToggle
+!define __Page_{{.Name}}_Create un.__Page_{{.Name}}_Create
+!define __Page_{{.Name}}_Leave un.__Page_{{.Name}}_Leave
+{{- range .Options }}
+!define __Opt_Check_{{.Page}}_{{.Key}} un.__Opt_Check_{{.Page}}_{{.Key}}
+{{- if or (eq .Control "file_request") (eq .Control "dir_request") }}
+!define __Page_{{.Page}}_Browse_{{.Key}} un.__Page_{{.Page}}_Browse_{{.Key}}
+{{- end }}
+{{- end }}
+{{- end }}
+{{end}}
+
+{{define "optionUninstallAliasesUndef"}}
+!undef Option_Unescape
+!undef Option_Escape
+!undef Option_ListHas
+!undef Option_ArrayCopy
+!undef Option_UiSetDate
+!undef Option_UiSetDateRange
+!undef Option_UiGetDate
+!undef Option_UiSetIp
+!undef Option_UiGetIp
+!undef CompareInteger
+{{- range (ds "in").OptionsPages }}
+!undef __Page_{{.Name}}_ApplyEnabled
+!undef __Page_{{.Name}}_OnToggle
+!undef __Page_{{.Name}}_Create
+!undef __Page_{{.Name}}_Leave
+{{- range .Options }}
+!undef __Opt_Check_{{.Page}}_{{.Key}}
+{{- if or (eq .Control "file_request") (eq .Control "dir_request") }}
+!undef __Page_{{.Page}}_Browse_{{.Key}}
+{{- end }}
+{{- end }}
+{{- end }}
+{{end}}
+
+{{define "optionInstallerAliases"}}
+!define Option_Unescape Option_Unescape
+!define Option_Escape Option_Escape
+!define Option_ListHas Option_ListHas
+!define Option_ArrayCopy Option_ArrayCopy
+!define Option_UiSetDate Option_UiSetDate
+!define Option_UiSetDateRange Option_UiSetDateRange
+!define Option_UiGetDate Option_UiGetDate
+!define Option_UiSetIp Option_UiSetIp
+!define Option_UiGetIp Option_UiGetIp
+!define CompareInteger CompareInteger
+{{- range (ds "in").OptionsPages }}
+!define __Page_{{.Name}}_ApplyEnabled __Page_{{.Name}}_ApplyEnabled
+!define __Page_{{.Name}}_OnToggle __Page_{{.Name}}_OnToggle
+!define __Page_{{.Name}}_Create __Page_{{.Name}}_Create
+!define __Page_{{.Name}}_Leave __Page_{{.Name}}_Leave
+{{- range .Options }}
+!define __Opt_Check_{{.Page}}_{{.Key}} __Opt_Check_{{.Page}}_{{.Key}}
+{{- if or (eq .Control "file_request") (eq .Control "dir_request") }}
+!define __Page_{{.Page}}_Browse_{{.Key}} __Page_{{.Page}}_Browse_{{.Key}}
+{{- end }}
+{{- end }}
+{{- end }}
+{{end}}
+
 {{- if (ds "in").HasOptions }}
 ; ----------------------------------------------------
 ; Define options pages
 ; ----------------------------------------------------
 
+!define __NSIS_INSTALL_OPTIONS
+{{template "optionInstallerAliases"}}
 {{- range (ds "in").OptionsPages }}
 {{ template "optPageFunctions" . }}
 {{- end }}
+{{template "optionUninstallAliasesUndef"}}
+!undef __NSIS_INSTALL_OPTIONS
 
 Function __Options_InitDefaults
 {{- template "optInitDefaults" "" }}
@@ -403,6 +557,14 @@ FunctionEnd
 Function un.__Options_InitDefaults
 {{- template "optInitDefaults" "un." }}
 FunctionEnd
+
+!define __NSIS_UNINSTALL_OPTIONS
+{{template "optionUninstallAliases"}}
+{{- range (ds "in").OptionsPages }}
+{{ template "optPageFunctions" . }}
+{{- end }}
+{{template "optionUninstallAliasesUndef"}}
+!undef __NSIS_UNINSTALL_OPTIONS
 
 {{ template "optCli" }}
 {{- end }}
@@ -1329,6 +1491,11 @@ Function un.onInit
     {{- if (ds "in").TestableInstaller }}
     !insertmacro TestIdInit
     {{- end }}
+    !insertmacro un.Cli_Init
+    StrCpy $__modify_mode 0
+    ${If} ${un.Cli_HasArg} "/MODIFY"
+        StrCpy $__modify_mode 1
+    ${EndIf}
     !insertmacro un.SetProductKey "${PRODUCT_KEY_PATH}"
     !insertmacro un.SetShellContext
     {{- if (ds "in").HasOptions }}
@@ -1362,11 +1529,161 @@ Function un.onInit
     ${EndIf}
 
     StrCpy $INSTDIR "$0"
+    {{- if (ds "in").Components }}
+    ${If} $__modify_mode == 1
+        Call un.Modify_Initialize
+    ${EndIf}
+    {{- end }}
 
     {{ if (ds "in").HasPostUninit }}
     !insertmacro PostUnInit
     {{ end }}
 FunctionEnd
+
+Function un.Modify_ConfirmPre
+    ${If} $__modify_mode == 1
+        Abort
+    ${EndIf}
+FunctionEnd
+
+Function un.Modify_ComponentsPre
+    ${If} $__modify_mode != 1
+        Abort
+    ${EndIf}
+FunctionEnd
+
+{{- if (ds "in").Components }}
+Function un.Modify_Initialize
+    Push $0
+    {{- range (ds "in").Components }}
+    {{template "modifySectionInit" .}}
+    {{- end }}
+    {{- range (ds "in").ComponentGroups }}
+    {{template "modifyGroupInit" .}}
+    {{- end }}
+    Call un.Modify_ApplyComponentsCli
+    Pop $0
+FunctionEnd
+
+Function un.Modify_NextComponent
+    Push $0
+    Push $1
+    StrCpy $0 0
+    ${Do}
+        StrCpy $1 $__cmp_rest 1 $0
+        ${If} $1 == ""
+        ${OrIf} $1 == ","
+            ${Break}
+        ${EndIf}
+        IntOp $0 $0 + 1
+    ${Loop}
+    StrCpy $__cmp_tok $__cmp_rest $0
+    ${If} $1 == ","
+        IntOp $0 $0 + 1
+        StrCpy $__cmp_rest $__cmp_rest "" $0
+        StrCpy $__cmp_more 1
+    ${Else}
+        StrCpy $__cmp_rest ""
+        StrCpy $__cmp_more 0
+    ${EndIf}
+    StrCpy $1 $__cmp_tok 1
+    ${While} $1 == " "
+        StrCpy $__cmp_tok $__cmp_tok "" 1
+        StrCpy $1 $__cmp_tok 1
+    ${EndWhile}
+    StrCpy $1 $__cmp_tok 1 -1
+    ${While} $1 == " "
+        StrCpy $__cmp_tok $__cmp_tok -1
+        StrCpy $1 $__cmp_tok 1 -1
+    ${EndWhile}
+    Pop $1
+    Pop $0
+FunctionEnd
+
+Function un.Modify_ApplyComponentsCli
+    ${IfNot} ${un.Cli_HasArg} "/COMPONENTS"
+        Return
+    ${EndIf}
+    Push $0
+    Push $1
+    ${un.Cli_GetArgValue} "/COMPONENTS" $0
+    ${If} ${Errors}
+    ${OrIf} $0 == ""
+        !insertmacro LogError "Modify requires a non-empty /COMPONENTS= list."
+        MessageBox MB_ICONSTOP "Modify requires a non-empty /COMPONENTS= list."
+        SetErrorLevel 2
+        Abort
+    ${EndIf}
+{{- range (ds "in").Components }}
+{{- if .Required }}
+    !insertmacro SelectSection ${__modify_{{.Name}}}
+{{- else }}
+    !insertmacro UnselectSection ${__modify_{{.Name}}}
+{{- end }}
+{{- end }}
+{{- range $group := (ds "in").ComponentGroups }}
+{{- template "componentGroupModifyCliReset" $group }}
+{{- end }}
+    StrCpy $__cmp_rest $0
+    ${Do}
+        Call un.Modify_NextComponent
+        ${If} $__cmp_tok == ""
+            !insertmacro LogError "Modify /COMPONENTS= contains an empty component name."
+            MessageBox MB_ICONSTOP "Modify /COMPONENTS= contains an empty component name."
+            SetErrorLevel 2
+            Abort
+        ${EndIf}
+        StrCpy $1 0
+{{- range (ds "in").Components }}
+        ${If} $__cmp_tok == "{{.Name}}"
+            !insertmacro SelectSection ${__modify_{{.Name}}}
+            StrCpy $1 1
+        ${EndIf}
+{{- end }}
+{{- range $group := (ds "in").ComponentGroups }}
+{{- template "componentGroupModifyCliMatch" $group }}
+{{- end }}
+        ${If} $1 != 1
+            !insertmacro LogError "Unknown modify component: $__cmp_tok"
+            MessageBox MB_ICONSTOP "Unknown modify component: $__cmp_tok"
+            SetErrorLevel 2
+            Abort
+        ${EndIf}
+        ${If} $__cmp_more == 0
+            ${Break}
+        ${EndIf}
+    ${Loop}
+{{- range $cli.Components }}
+{{- if .AllDeps }}
+    SectionGetFlags ${__modify_{{.Name}}} $0
+    IntOp $0 $0 & ${SF_SELECTED}
+    ${If} $0 != 0
+{{- range .AllDeps }}
+        !insertmacro SelectSection ${__modify_{{.}}}
+{{- end }}
+    ${EndIf}
+{{- end }}
+{{- end }}
+    Pop $1
+    Pop $0
+FunctionEnd
+
+Function un.Modify_Apply
+    Push $0
+    Push $1
+    {{- range (ds "in").Components }}
+    {{template "modifySectionApply" .}}
+    {{- end }}
+    {{- range (ds "in").ComponentGroups }}
+    {{template "modifyGroupApply" .}}
+    {{- end }}
+    {{- if (ds "in").HasOptions }}
+    ${un.Option_Persist}
+    {{- end }}
+    Pop $1
+    Pop $0
+FunctionEnd
+{{- end }}
 
 Function .onSelChange
     Push $0
@@ -1449,18 +1766,22 @@ Section "Uninstall"
   !insertmacro un.SetShellContext
   !insertmacro un.DefineRegView
 
-  !insertmacro RemoveComponents
+  ${If} $__modify_mode == 1
+    Call un.Modify_Apply
+  ${Else}
+    !insertmacro RemoveComponents
 
-  !insertmacro un.RemoveRegistryKey "${_UNINSTALLER_BASE_KEY}\$product_code"
-  {{- if (ds "in").HasOptions }}
-  ${un.RemoveProductRegistry} "Options"
-  {{- end }}
-  ${un.RemoveProductRegistry} ""
+    !insertmacro un.RemoveRegistryKey "${_UNINSTALLER_BASE_KEY}\$product_code"
+    {{- if (ds "in").HasOptions }}
+    ${un.RemoveProductRegistry} "Options"
+    {{- end }}
+    ${un.RemoveProductRegistry} ""
 
-  ;Remove the uninstaller itself.
-  SetFileAttributes "$INSTDIR\${UNINSTALLER_NAME}" NORMAL
-  Delete "$INSTDIR\${UNINSTALLER_NAME}"
-  ; Remove if empty
-  RMDir "$INSTDIR"
+    ;Remove the uninstaller itself.
+    SetFileAttributes "$INSTDIR\${UNINSTALLER_NAME}" NORMAL
+    Delete "$INSTDIR\${UNINSTALLER_NAME}"
+    ; Remove if empty
+    RMDir "$INSTDIR"
+  ${EndIf}
 
 SectionEnd
