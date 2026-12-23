@@ -202,6 +202,8 @@ def _nsis_test_config_impl(ctx):
     det["expected_option_types"] = ctx.attr.expected_option_types
     det["absent_options"] = ctx.attr.absent_options
     det["shortcut_options"] = ctx.attr.shortcut_options
+    det["modify_components"] = ctx.attr.modify_components
+    det["modify_expected_files"] = ctx.attr.modify_expected_files
 
     outf = ctx.actions.declare_file(ctx.attr.name + ".json")
 
@@ -250,13 +252,15 @@ _nsis_test_config = rule(
         "expected_option_types": attr.string_dict(default = {}),
         "absent_options": attr.string_list(default = []),
         "shortcut_options": attr.string_dict(default = {}),
+        "modify_components": attr.string_list(default = []),
+        "modify_expected_files": attr.string_list(default = []),
     },
     outputs = {
         "out": "%{name}.json"
     },
 )
 
-def _nsis_installer_test_impl(name, visibility, installer, must_have_files, must_have_dirs, install_first_and_remove, expected_installer_exitcode, installer_args, reinstall_without_dir, default_install_dir, expected_file_contents, expected_uninstall_file_contents, unselected_components, expected_options, expected_option_types, absent_options, shortcut_options, timeout, target_compatible_with, **kwargs):
+def _nsis_installer_test_impl(name, visibility, installer, must_have_files, must_have_dirs, install_first_and_remove, expected_installer_exitcode, installer_args, reinstall_without_dir, default_install_dir, expected_file_contents, expected_uninstall_file_contents, unselected_components, expected_options, expected_option_types, absent_options, shortcut_options, modify_components, modify_expected_files, timeout, target_compatible_with, **kwargs):
     v = []
     if install_first_and_remove != None:
         v.append(install_first_and_remove)
@@ -279,6 +283,8 @@ def _nsis_installer_test_impl(name, visibility, installer, must_have_files, must
         expected_option_types = expected_option_types,
         absent_options = absent_options,
         shortcut_options = shortcut_options,
+        modify_components = modify_components,
+        modify_expected_files = modify_expected_files,
     )
 
     f = ":{}_config".format(name)
@@ -362,6 +368,16 @@ nsis_installer_test = macro(
             mandatory = False,
             default = {},
             doc = "Install-root relative files and the content they must have after the install.",
+        ),
+        "modify_components": attr.string_list(
+            mandatory = False,
+            default = [],
+            doc = "When set, run the registered uninstaller in modify mode selecting exactly these components.",
+        ),
+        "modify_expected_files": attr.string_list(
+            mandatory = False,
+            default = [],
+            doc = "Files that should exist after the modify-components operation.",
         ),
         "expected_uninstall_file_contents": attr.string_dict(
             mandatory = False,

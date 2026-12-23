@@ -20,6 +20,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_signing//signing:defs.bzl", "self_signed_certificate", "sign")
+load("//nsis/testing:defs.bzl", "nsis_symbol", "nsis_test_harness")
 
 
 exports_files([
@@ -99,6 +100,36 @@ py_test(
     srcs = ["windows_zlib_test.py"],
     args = ["$(rootpaths //nsis/toolchain:zlib_windows)"],
     data = ["//nsis/toolchain:zlib_windows"],
+)
+
+nsis_symbol(
+    name = "uninstaller_payload_probe_symbol",
+    symbol = "un.PayloadProbe",
+    kind = "function",
+    context = "uninstaller",
+    testonly = True,
+)
+
+nsis_test_harness(
+    name = "uninstaller_payload_probe",
+    src = "//tests/testdata:uninstaller_payload_probe.nsh",
+    description = ":uninstaller_payload_probe_symbol",
+    testonly = True,
+)
+
+py_test(
+    name = "uninstaller_payload_probe_test",
+    srcs = ["uninstaller_payload_probe_test.py"],
+    args = [
+        "$(rlocationpath :uninstaller_payload_probe)",
+        "$(rlocationpath //tests/testdata:uninstaller_payload_probe.nsh)",
+    ],
+    data = [
+        ":uninstaller_payload_probe",
+        "//tests/testdata:uninstaller_payload_probe.nsh",
+    ],
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 
@@ -943,11 +974,18 @@ nsis_component(
     pre_uninstall = "//tests/testdata:options_pre_uninstall.nsh",
 )
 
+nsis_component(
+    name = "modify_extra",
+    srcs = [":nsis_files"],
+    directory = "optional",
+    selection_mode = "optional",
+)
+
 nsis_installer(
     name = "installer_with_options",
     testable = True,
     id = "9e1c4b52-7d3a-4f08-b6a1-2c5d8e0f3a77",
-    components = [":options_component"],
+    components = [":options_component", ":modify_extra"],
     options_pages = [":install_settings", ":advanced_settings"],
     product = "Installer With Options",
     product_path = "Installer With Options",
@@ -957,6 +995,9 @@ nsis_installer_test(
     name = "installer_with_options_test",
     installer = ":installer_with_options",
     must_have_files = ["README.md"],
+    unselected_components = ["modify_extra"],
+    modify_components = ["options_component", "modify_extra"],
+    modify_expected_files = ["optional\\README.md"],
     expected_options = {
         "install_settings.enable_extras": ["1"],
         "install_settings.extras_name": ["extra"],

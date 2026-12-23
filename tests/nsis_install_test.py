@@ -282,7 +282,8 @@ def _validate_reg(testcase: unittest.TestCase, config: dict, inst_root: str, sub
     _reg_value(root, unpath, access, "Publisher")
     unstr, unstrtyp = _reg_value(root, unpath, access, "UninstallString")
     _reg_value(root, unpath, access, "NoRepair")
-    _reg_value(root, unpath, access, "NoModify")
+    nomodify, nomodifytyp = _reg_value(root, unpath, access, "NoModify")
+    modifypath, modifypathtyp = _reg_value(root, unpath, access, "ModifyPath")
     instlocval, instloctyp = _reg_value(root, unpath, access, "InstallLocation")
 
     if config.get("expected_icon"):
@@ -303,6 +304,14 @@ def _validate_reg(testcase: unittest.TestCase, config: dict, inst_root: str, sub
         f"{inst_root}\\{config['expected_uninstaller_name']}",
         unstr,
         f"expected {unpath}\\UninstallString to reference the uninstaller",
+    )
+    testcase.assertEqual(winreg.REG_SZ, nomodifytyp)
+    testcase.assertEqual("0", nomodify)
+    testcase.assertEqual(winreg.REG_SZ, modifypathtyp)
+    testcase.assertEqual(
+        f"{inst_root}\\{config['expected_uninstaller_name']} /MODIFY",
+        modifypath,
+        f"expected {unpath}\\ModifyPath to launch the uninstaller in modify mode",
     )
     testcase.assertEqual(
         versionval,
@@ -408,12 +417,15 @@ def _nsis_cmdline(args, path_arg):
     """
     return f"{subprocess.list2cmdline(args)} {path_arg}"
 
-def _get_uninstaller_cmd(install_root, config):
+def _get_uninstaller_cmd(install_root, config, modify_components=None):
     base_uninstaller = os.path.join(install_root, config["expected_uninstaller_name"])
     new_uninstaller_path = os.path.join(TEST_TMPDIR, "Uninstall.exe")
     shutil.copy(base_uninstaller, new_uninstaller_path)
+    args = [new_uninstaller_path, "/S", f"/TESTID={TEST_ID}"]
+    if modify_components is not None:
+        args.extend(["/MODIFY", f"/COMPONENTS={','.join(modify_components)}"])
     return _nsis_cmdline(
-        [new_uninstaller_path, "/S", f"/TESTID={TEST_ID}"],
+        args,
         f"_?={install_root}",
     )
 
@@ -429,7 +441,11 @@ def _get_installer_cmd(installer, install_root, config):
     return cmd
 
 def _validate_removed_files(testcase: unittest.TestCase, config: dict, install_root: str):
-    expected_files = [*config.get("expected_files", []), config["expected_uninstaller_name"]]
+    expected_files = [
+        *config.get("expected_files", []),
+        *config.get("modify_expected_files", []),
+        config["expected_uninstaller_name"],
+    ]
     dircontent = _print_directory_tree(install_root)
 
     for path in expected_files:
@@ -580,6 +596,7 @@ def _validate_options_and_components(testcase, config, subpath):
     kinds.update({f"shortcuts.{key}": "string" if key == "start_menu_folder" else "bool"
                   for key in config.get("shortcut_options", {})})
     options_path = f"{base}\\Options\\{TEST_ID}"
+    components_path = f"{base}\\{TEST_ID}"
     for name, value in expected.items():
         kind = kinds.get(name, "string")
         if kind == "list":
@@ -605,9 +622,12 @@ def _validate_options_and_components(testcase, config, subpath):
         if wanted:
             links_by_component[component].append(str(path))
     for component in config.get("component_names", []):
-        # Component metadata currently consists of shortcut ownership records;
-        # the generated installer does not write a separate Components subtree.
-        _assert_registry_absent(testcase, root, f"{base}\\Components\\{component}\\{TEST_ID}", access)
+        selected = component not in config.get("unselected_components", [])
+        testcase.assertEqual(
+            _reg_value(root, components_path, access, f"Components\\{component}"),
+            ("1" if selected else "0", winreg.REG_SZ),
+            f"saved selection for {component}",
+        )
         path = f"{base}\\Shortcuts\\{component}\\{TEST_ID}"
         links = links_by_component.get(component, [])
         if not links:
@@ -900,6 +920,31 @@ class NsisInstallerTest(unittest.TestCase):
 
         try:
             res = _validate_install(self, install_root, subpath, appkey, config, installer)
+            if config.get("modify_components"):
+                modify_cmd = _get_uninstaller_cmd(install_root, config, config["modify_components"])
+                proc = subprocess.run(
+                    modify_cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                    env=env,
+                )
+                self.assertEqual(
+                    0,
+                    proc.returncode,
+                    f"Modify failed.\ncmd: {modify_cmd}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}\n",
+                )
+                for path in config.get("modify_expected_files", []):
+                    path = path if os.path.isabs(path) else os.path.join(install_root, path)
+                    self.assertTrue(os.path.isfile(path), f"Modify did not install {path}")
+
+                modified_config = dict(config)
+                modified_config["unselected_components"] = [
+                    name for name in config.get("component_names", [])
+                    if name not in config["modify_components"]
+                ]
+                _validate_options_and_components(self, modified_config, subpath)
         finally:
             if os.path.isfile(os.path.join(install_root, config["expected_uninstaller_name"])):
                 _validate_uninstall(self, install_root, subpath, appkey, config)

@@ -115,49 +115,46 @@ SectionGroup {{if .Expanded}}"/e"{{end}}"{{if .Bold}}!{{end}}{{.DisplayName}}" "
 SectionGroupEnd
 {{ end }}
 
-{{ define "section" }}
-Section {{if .DisabledByDefault}}/o{{end}} "{{if .IsHidden}}-{{end}}{{.DisplayName}}" "{{.Name}}"
-    {{ if .HasPreInstall }}
-    !insertmacro PreInstall_{{.Name}} "$INSTDIR\{{.Directory}}"
-    {{ end }}
-
+{{define "sectionInstallActions"}}
+{{- $component := .Component }}
+{{- $prefix := .Prefix }}
+{{- if $component.HasPreInstall }}
+    !insertmacro PreInstall_{{$component.Name}} "$INSTDIR\{{$component.Directory}}"
+{{- end }}
     Push $0
-    !insertmacro LogInfo "Entering Section {{.Name}}-{{.DisplayName}}"
+    !insertmacro LogInfo "Entering Section {{$component.Name}}-{{$component.DisplayName}}"
 
-    !insertmacro SetShellContext
-    !insertmacro DefineRegView
+    !insertmacro {{$prefix}}SetShellContext
+    !insertmacro {{$prefix}}DefineRegView
 
-    {{- if or .InstallCategories .Required}}
-    SectionIn {{if .Required}}RO {{end}}{{ .InstallCategories}}
-    {{- end}}
-    SetOutPath "$INSTDIR\{{.Directory}}"
+    SetOutPath "$INSTDIR\{{$component.Directory}}"
 
-    {{- if .Service }}
-    !insertmacro Service_StopAndWait "{{ .Name }}" 30000 $0
-    {{- end }}
+{{- if $component.Service }}
+    !insertmacro Service_StopAndWait "{{$component.Name}}" 30000 $0
+{{- end }}
 
-    {{- range .Files }}
+{{- range $component.Files }}
     File /oname={{.Name}} "{{.Source}}"
-    {{- end }}
+{{- end }}
 
-    {{- range .Directories }}
+{{- range $component.Directories }}
     File /r "{{ . }}\*.*"
-    {{- end }}
+{{- end }}
 
-    {{- if .Service }}
+{{- if $component.Service }}
     Push $1
-    !insertmacro Service_Query "{{.Name}}" $0 $1
+    !insertmacro Service_Query "{{$component.Name}}" $0 $1
     Pop $1
     ${If} $0 = 0
-        !insertmacro Service_Update "{{ .Name }}" "$OUTDIR\{{ .ServiceExecutable.Name }} {{ .ServiceArgs }}" "${SERVICE_DISPLAY_PREFIX} {{.DisplayName}}" "{{ .ServiceStartType }}" "{{ .ServiceDependencies }}" $0
-        !insertmacro Service_SetDescription "{{ .Name }}" "{{ template "nsq" .Description }}" $0
+        !insertmacro Service_Update "{{$component.Name}}" "$OUTDIR\{{$component.ServiceExecutable.Name}} {{$component.ServiceArgs}}" "${SERVICE_DISPLAY_PREFIX} {{$component.DisplayName}}" "{{$component.ServiceStartType}}" "{{$component.ServiceDependencies}}" $0
+        !insertmacro Service_SetDescription "{{$component.Name}}" "{{template "nsq" $component.Description}}" $0
     ${Else}
-        !insertmacro Service_Create "{{ .Name }}" "$OUTDIR\{{ .ServiceExecutable.Name }} {{ .ServiceArgs }}" "${SERVICE_DISPLAY_PREFIX} {{.DisplayName}}" "{{ .ServiceStartType }}" "{{ .ServiceDependencies }}" $0
-        !insertmacro Service_SetDescription "{{ .Name }}" "{{ template "nsq" .Description }}" $0
+        !insertmacro Service_Create "{{$component.Name}}" "$OUTDIR\{{$component.ServiceExecutable.Name}} {{$component.ServiceArgs}}" "${SERVICE_DISPLAY_PREFIX} {{$component.DisplayName}}" "{{$component.ServiceStartType}}" "{{$component.ServiceDependencies}}" $0
+        !insertmacro Service_SetDescription "{{$component.Name}}" "{{template "nsq" $component.Description}}" $0
     ${EndIf}
-    {{- end }}
+{{- end }}
 
-    {{- range .CreateDirectories }}
+{{- range $component.CreateDirectories }}
     {{ $r := conv.ToInt64 .Recursive }}
     {{ $p := .Path }}
     CreateDirectory "{{ $p }}"
@@ -181,20 +178,100 @@ Section {{if .DisabledByDefault}}/o{{end}} "{{if .IsHidden}}-{{end}}{{.DisplayNa
     {{- end}}
     {{- end }}
 
-    {{- if .AddToPath }}
-    ${EnvPath_Add} "$OUTDIR"
-    {{- end }}
+{{- if $component.AddToPath }}
+    {{if eq $prefix "un."}}${un.EnvPath_Add}{{else}}${EnvPath_Add}{{end}} "$OUTDIR"
+{{- end }}
 
-    {{- if .EventLog }}
-    {{- with .EventLog}}
-    !insertmacro EventLog_AddSource "{{.Key}}" "{{.Source}}" "{{.SupportedTypes}}" "{{.EventMessageFile}}" "{{.CategoryMessageFile}}" "{{.ParameterMessageFile}}"
-    {{- end}}
-    {{- end}}
+{{- if $component.EventLog }}
+{{- with $component.EventLog }}
+    !insertmacro {{$prefix}}EventLog_AddSource "{{.Key}}" "{{.Source}}" "{{.SupportedTypes}}" "{{.EventMessageFile}}" "{{.CategoryMessageFile}}" "{{.ParameterMessageFile}}"
+{{- end }}
+{{- end }}
 
     Pop $0
 
-    {{ if .HasPostInstall }}
-    !insertmacro PostInstall_{{.Name}} "$OUTDIR"
-    {{ end }}
+{{- if $component.HasPostInstall }}
+    !insertmacro PostInstall_{{$component.Name}} "$OUTDIR"
+{{- end }}
+{{end}}
+
+{{ define "section" }}
+Section {{if .DisabledByDefault}}/o{{end}} "{{if .IsHidden}}-{{end}}{{.DisplayName}}" "{{.Name}}"
+    {{- if or .InstallCategories .Required }}
+    SectionIn {{if .Required}}RO {{end}}{{.InstallCategories}}
+    {{- end }}
+    {{template "sectionInstallActions" (coll.Dict "Component" . "Prefix" "")}}
 SectionEnd
 {{ end }}
+
+{{define "modifySection"}}
+Section /o "un.{{if .IsHidden}}-{{end}}{{.DisplayName}}" __modify_{{.Name}}
+{{- if .Required }}
+    SectionIn RO
+{{- end }}
+SectionEnd
+{{end}}
+
+{{define "modifyGroup"}}
+SectionGroup "un.{{.DisplayName}}" __modify_group_{{.Name}}
+{{- range .Components }}
+    {{template "modifySection" .}}
+{{- end }}
+{{- range .ComponentGroups }}
+    {{template "modifyGroup" .}}
+{{- end }}
+SectionGroupEnd
+{{end}}
+
+{{define "modifySectionApply"}}
+    !insertmacro un.GetProductRegistry "Components\\{{.Name}}" $0
+    SectionGetFlags ${__modify_{{.Name}}} $1
+    IntOp $1 $1 & ${SF_SELECTED}
+    ${If} $0 == "1"
+    ${AndIf} $1 == 0
+        {{template "sectionDelete" .}}
+    ${ElseIf} $0 == "0"
+    ${AndIf} $1 != 0
+        {{template "sectionInstallActions" (coll.Dict "Component" . "Prefix" "un.")}}
+    ${EndIf}
+
+    SectionGetFlags ${__modify_{{.Name}}} $0
+    IntOp $0 $0 & ${SF_SELECTED}
+    ${If} $0 == 0
+        StrCpy $0 "0"
+    ${Else}
+        StrCpy $0 "1"
+    ${EndIf}
+    !insertmacro un.UpdateProductRegistry "Components\\{{.Name}}" "$0"
+{{end}}
+
+{{define "modifySectionInit"}}
+    !insertmacro un.GetProductRegistry "Components\\{{.Name}}" $0
+    ${If} $0 == "1"
+        !insertmacro SelectSection ${__modify_{{.Name}}}
+    ${ElseIf} $0 == "0"
+        !insertmacro UnselectSection ${__modify_{{.Name}}}
+    ${Else}
+        !insertmacro LogError "Cannot modify installation: saved state for component {{.Name}} is missing or invalid."
+        MessageBox MB_ICONSTOP "This installation cannot be modified because its component state is missing or invalid."
+        Abort
+    ${EndIf}
+{{end}}
+
+{{define "modifyGroupApply"}}
+{{- range .Components }}
+{{template "modifySectionApply" .}}
+{{- end }}
+{{- range .ComponentGroups }}
+{{template "modifyGroupApply" .}}
+{{- end }}
+{{end}}
+
+{{define "modifyGroupInit"}}
+{{- range .Components }}
+{{template "modifySectionInit" .}}
+{{- end }}
+{{- range .ComponentGroups }}
+{{template "modifyGroupInit" .}}
+{{- end }}
+{{end}}
